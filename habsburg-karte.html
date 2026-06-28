@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Habsburgische Expansion – Interaktive Karte</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #1a1a2e;
+    color: #e8e4db;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px;
+  }
+  h1 {
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    margin-bottom: 4px;
+    color: #f0ece3;
+  }
+  .subtitle {
+    font-size: 13px;
+    color: #888;
+    margin-bottom: 16px;
+  }
+  #ctrl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    margin-bottom: 12px;
+    max-width: 860px;
+  }
+  .btn {
+    font-size: 12px;
+    padding: 5px 12px;
+    border: 1px solid #444;
+    border-radius: 6px;
+    background: #2a2a3e;
+    color: #aaa;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .btn:hover { background: #333350; color: #ddd; }
+  .btn.on { background: #3a7bd5; color: #fff; border-color: #3a7bd5; }
+  #info {
+    max-width: 860px;
+    width: 100%;
+    font-size: 13px;
+    color: #bbb;
+    min-height: 40px;
+    padding: 8px 14px;
+    border-left: 3px solid #3a7bd5;
+    background: #22223a;
+    border-radius: 0 6px 6px 0;
+    margin-bottom: 12px;
+    line-height: 1.6;
+  }
+  #map-wrap {
+    width: 100%;
+    max-width: 860px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid #333;
+  }
+  #map-wrap svg { display: block; width: 100%; }
+  .land { fill: #2e3250; stroke: #4a4f70; stroke-width: 0.5; }
+  .border { fill: none; stroke: #4a4f70; stroke-width: 0.8; }
+  .graticule { fill: none; stroke: #1e2840; stroke-width: 0.3; }
+  .sea { fill: #111828; }
+  .hab-terr { stroke: #fff; stroke-width: 0.7; cursor: pointer; transition: opacity .15s; }
+  .hab-terr:hover { opacity: 0.9 !important; stroke-width: 1.4; }
+  .leg {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    max-width: 860px;
+    margin-top: 14px;
+    justify-content: center;
+  }
+  .lr { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #999; }
+  .ls { width: 13px; height: 13px; border-radius: 3px; flex-shrink: 0; }
+  #loading { color: #666; font-size: 13px; padding: 40px; text-align: center; }
+</style>
+</head>
+<body>
+
+<h1>Habsburgische Expansion</h1>
+<p class="subtitle">Von der Grafschaft Aargau zum Weltreich · 1020 – 1580</p>
+
+<div id="ctrl">
+  <button class="btn on" data-s="0" onclick="hshow(0)">Alle</button>
+  <button class="btn" data-s="1" onclick="hshow(1)">1 · Stammland</button>
+  <button class="btn" data-s="2" onclick="hshow(2)">2 · Österreich 1278</button>
+  <button class="btn" data-s="3" onclick="hshow(3)">3 · Tirol 1363</button>
+  <button class="btn" data-s="4" onclick="hshow(4)">4 · Burgund/NL 1477</button>
+  <button class="btn" data-s="5" onclick="hshow(5)">5 · Spanien 1516</button>
+  <button class="btn" data-s="6" onclick="hshow(6)">6 · Böhmen/Ungarn 1526</button>
+  <button class="btn" data-s="7" onclick="hshow(7)">7 · Mailand 1535</button>
+  <button class="btn" data-s="8" onclick="hshow(8)">8 · Portugal 1580</button>
+</div>
+
+<div id="info">Wähle eine Stufe oder klicke auf ein Gebiet.</div>
+<div id="map-wrap"><div id="loading">Kartendaten werden geladen…</div></div>
+
+<div class="leg">
+  <div class="lr"><div class="ls" style="background:#4a90d9"></div>1 Stammland</div>
+  <div class="lr"><div class="ls" style="background:#27ae60"></div>2 Österreich (1278)</div>
+  <div class="lr"><div class="ls" style="background:#8e44ad"></div>3 Tirol (1363)</div>
+  <div class="lr"><div class="ls" style="background:#e67e22"></div>4 Burgund/NL (1477)</div>
+  <div class="lr"><div class="ls" style="background:#c0392b"></div>5 Spanien (1516)</div>
+  <div class="lr"><div class="ls" style="background:#16a085"></div>6 Böhmen/Ungarn (1526)</div>
+  <div class="lr"><div class="ls" style="background:#d35400"></div>7 Mailand (1535)</div>
+  <div class="lr"><div class="ls" style="background:#f39c12"></div>8 Portugal (1580)</div>
+</div>
+
+<script>
+const COLORS = {1:'#4a90d9',2:'#27ae60',3:'#8e44ad',4:'#e67e22',5:'#c0392b',6:'#16a085',7:'#d35400',8:'#f39c12'};
+const INFOS = {
+  1:"🏰 Stammland Aargau / Elsass — Ursprungsgebiet in der heutigen Nordschweiz und im Elsass. Burg Habsburg im Aargau (um 1020). Von hier aus Aufstieg zum Königshaus.",
+  2:"⚔️ Österreich, Steiermark, Kärnten, Krain (1278) — Rudolf I. besiegt Ottokar II. bei Dürnkrut. Böhmen bleibt eigenständig – nur die Alpenherzogtümer fallen ans Haus Habsburg.",
+  3:"🏔️ Tirol (1363) und Triest (1382) — Tirol durch Erbschaft von Margarete Maultasch. Triest unterwirft sich freiwillig. Kontrolle über alle Alpenübergänge gesichert.",
+  4:"💍 Burgund und Niederländische Erblande (1477) — Maximilian I. heiratet Maria von Burgund. Flandern, Brabant und die Freigrafschaft Burgund kommen dazu.",
+  5:"🌍 Spanien, Neapel, Sizilien, Sardinien (1516) — Karl V. erbt durch seine Mutter Spanien. Dazu Neapel und Sizilien. Die Conquista schafft das erste globale Kolonialreich.",
+  6:"👑 Böhmen, Mähren, Schlesien und Westungarn (1526) — Nach dem Tod Ludwigs II. bei Mohács. Böhmen war vorher NICHT habsburgisch – jetzt erstmals durch Erbvertrag.",
+  7:"🏙️ Herzogtum Mailand (1535) — Letzter Sforza-Herzog stirbt ohne Erben. Karl V. zieht Mailand als Reichslehen ein. Schlüssel zur Verbindung Spanien–Österreich.",
+  8:"⚓ Portugal (Personalunion 1580–1640) — Philipp II. beerbt die portugiesische Krone. Alle iberischen Kolonialreiche vereint. 1640 erkämpft Portugal die Unabhängigkeit zurück."
+};
+const TERRITORIES = [
+  { s:1, name:"Stammland Aargau / Elsass", paths:[
+    [[7.5,47.2],[8.5,47.2],[8.8,47.6],[8.3,48.0],[7.7,48.2],[7.2,47.8],[7.5,47.2]],
+    [[7.2,47.8],[7.7,48.2],[7.5,48.6],[7.0,48.5],[6.8,48.0],[7.2,47.8]]
+  ]},
+  { s:2, name:"Österreich, Steiermark, Kärnten, Krain", paths:[
+    [[9.5,47.0],[17.2,47.0],[17.2,48.8],[13.0,49.0],[9.5,48.5],[9.5,47.0]],
+    [[13.5,46.3],[17.2,46.3],[17.2,47.0],[13.0,47.1],[12.0,46.8],[13.5,46.3]],
+    [[13.5,46.3],[15.5,46.0],[16.0,45.5],[14.0,45.4],[13.5,45.6],[13.5,46.3]]
+  ]},
+  { s:3, name:"Tirol und Triest", paths:[
+    [[10.0,46.5],[12.8,46.5],[12.8,47.2],[10.2,47.4],[9.6,47.2],[10.0,46.5]],
+    [[13.6,45.6],[14.0,45.4],[14.2,45.7],[13.8,45.8],[13.6,45.6]]
+  ]},
+  { s:4, name:"Burgund und Niederländische Erblande", paths:[
+    [[2.5,50.7],[6.2,50.7],[6.0,51.5],[5.0,52.5],[3.5,53.0],[2.5,52.5],[2.5,50.7]],
+    [[2.8,49.2],[5.5,49.2],[6.0,49.7],[5.0,50.5],[2.5,50.5],[2.8,49.2]],
+    [[5.0,46.8],[6.5,46.8],[6.5,48.0],[5.5,48.5],[4.5,48.2],[5.0,46.8]]
+  ]},
+  { s:5, name:"Spanien, Neapel, Sizilien, Sardinien", paths:[
+    [[-9.3,36.0],[-9.3,44.0],[-1.5,44.0],[3.5,43.5],[3.5,37.5],[-1.5,36.0],[-5.0,36.0],[-9.3,36.0]],
+    [[12.5,41.0],[16.2,41.0],[18.5,40.0],[18.2,39.0],[15.5,37.5],[12.0,37.7],[11.5,38.5],[12.5,41.0]],
+    [[12.4,37.2],[15.6,37.5],[15.8,38.3],[13.3,38.3],[12.4,37.2]],
+    [[8.3,38.5],[9.8,38.5],[9.8,41.0],[8.3,41.0],[8.3,38.5]]
+  ]},
+  { s:6, name:"Böhmen, Mähren, Schlesien und Westungarn", paths:[
+    [[12.0,49.0],[18.8,49.0],[18.8,51.2],[15.0,51.3],[12.0,50.7],[12.0,49.0]],
+    [[16.0,46.8],[18.5,46.8],[22.5,47.2],[22.5,48.5],[18.8,48.5],[16.5,47.8],[16.0,46.8]]
+  ]},
+  { s:7, name:"Herzogtum Mailand", paths:[
+    [[8.0,44.6],[10.5,44.6],[11.0,45.2],[9.5,46.0],[8.0,45.8],[7.8,45.0],[8.0,44.6]]
+  ]},
+  { s:8, name:"Portugal", paths:[
+    [[-9.5,37.0],[-6.2,37.0],[-6.2,42.2],[-9.5,42.2],[-9.5,37.0]]
+  ]}
+];
+
+function lonlatToPath(proj, coords) {
+  return "M" + coords.map(c => proj(c).join(",")).join("L") + "Z";
+}
+
+let svgEl = null;
+
+function hshow(s) {
+  document.querySelectorAll('.btn').forEach(b => b.classList.toggle('on', +b.dataset.s === s));
+  document.getElementById('info').textContent = s === 0
+    ? 'Alle Expansionsstufen gleichzeitig. Klicke auf ein Gebiet für Details.'
+    : INFOS[s];
+  if (!svgEl) return;
+  svgEl.selectAll('.hab-terr').style('opacity', d => (s === 0 || d.s === s) ? 0.75 : 0.07);
+}
+
+const W = 860, H = 520;
+const projection = d3.geoMercator().center([14, 47]).scale(820 * (W/680)).translate([W/2, H/2]);
+const pathGen = d3.geoPath(projection);
+
+d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json').then(world => {
+  document.getElementById('loading').remove();
+  const svg = d3.select('#map-wrap').append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('width','100%');
+  svgEl = svg;
+
+  svg.append('rect').attr('width',W).attr('height',H).attr('class','sea');
+  const graticule = d3.geoGraticule().step([10,10]);
+  svg.append('path').datum(graticule()).attr('class','graticule').attr('d',pathGen);
+  svg.selectAll('.land').data(topojson.feature(world, world.objects.countries).features)
+    .join('path').attr('class','land').attr('d',pathGen);
+  svg.append('path').datum(topojson.mesh(world, world.objects.countries,(a,b)=>a!==b))
+    .attr('class','border').attr('d',pathGen);
+
+  svg.append('g').selectAll('.hab-terr')
+    .data(TERRITORIES.flatMap(t => t.paths.map(p => ({s:t.s, name:t.name, coords:p}))))
+    .join('path').attr('class','hab-terr')
+    .attr('d', d => lonlatToPath(projection, d.coords))
+    .attr('fill', d => COLORS[d.s])
+    .attr('opacity', 0.75)
+    .on('click', (e,d) => hshow(d.s));
+
+  const labels = [
+    {lon:8.2,lat:47.5,txt:"Schweiz"},{lon:14.5,lat:47.8,txt:"Österreich"},
+    {lon:11.0,lat:46.8,txt:"Tirol"},{lon:4.5,lat:51.0,txt:"Niederl."},
+    {lon:5.5,lat:49.0,txt:"Burgund"},{lon:-3.5,lat:40.5,txt:"Spanien"},
+    {lon:-8.0,lat:39.5,txt:"Portugal"},{lon:15.5,lat:49.8,txt:"Böhmen"},
+    {lon:19.5,lat:47.4,txt:"Ungarn"},{lon:9.2,lat:45.2,txt:"Mailand"},
+    {lon:14.5,lat:40.5,txt:"Neapel"},{lon:13.5,lat:37.7,txt:"Sizilien"},
+    {lon:8.5,lat:39.8,txt:"Sardinien"}
+  ];
+  labels.forEach(l => {
+    const [x,y] = projection([l.lon,l.lat]);
+    if(x>0&&x<W&&y>0&&y<H) {
+      svg.append('text').attr('x',x).attr('y',y)
+        .attr('text-anchor','middle').attr('font-size','11')
+        .attr('font-family','sans-serif').attr('font-weight','500')
+        .attr('fill','#e8e4db').attr('opacity',0.7)
+        .attr('pointer-events','none').text(l.txt);
+    }
+  });
+}).catch(() => {
+  document.getElementById('loading').textContent = 'Kartendaten konnten nicht geladen werden. Bitte Internetverbindung prüfen.';
+});
+</script>
+</body>
+</html>
